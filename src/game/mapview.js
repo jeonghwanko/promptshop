@@ -256,6 +256,7 @@ function drawChoice() {
 }
 // Words and marks over the map (names, stars, coin pops, bridge tags) on a layer at the screen's own resolution, in map
 // coordinates: the map canvas is pixel art scaled up with the zoom, and text drawn into it blurs and breaks when zoomed in.
+const starSeen = new Map();   // plot key → the star count last drawn and when it rose (for the pop-in)
 const lab = document.createElement('canvas'), u = lab.getContext('2d'); lab.className = 'maplabels'; map.after(lab);
 function labelLayer() {
   const d = window.devicePixelRatio || 1, W = Math.round(innerWidth * d), H = Math.round(innerHeight * d);
@@ -365,8 +366,12 @@ export function drawMap(dt) {
     for (const p of all) { if (zoomShop || !p.b || !tops[p.key] || !servesOf(p) || isDark(p)) continue; const n = starsInfo(p).stars, [x, y] = tops[p.key];   // (they come with the light)
       if (n < 2) continue;   // ★1 is every open shop (2026-11-29 "별표가 어색"): a ★1 over each roof said nothing and littered the sky, so only an earned star shows
       // one star and its count (a row of stars overlapped the next roof's): outlined, no plate over the picture, sitting on the roof rather than floating over it
-      const X = Math.round(x - 8), Y = Math.round(y - 20); u.drawImage(si, X - 4, Y, 12, 12);
-      u.textAlign = 'left'; u.lineWidth = 3; u.strokeStyle = '#1f3a5c'; u.strokeText(String(n), X + 9, Y + 10); u.fillStyle = '#ffd166'; u.fillText(String(n), X + 9, Y + 10); u.textAlign = 'center'; } }
+      const out = p.owner === me && (myDoc.plots[p.key]?.stock ?? START_STOCK) === 0;   // sold out: the red mark sits on the roof, the star goes over it
+      const was = starSeen.get(p.key); if (was && n > was.n) was.t = performance.now(); if (!was) starSeen.set(p.key, { n, t: 0 }); else was.n = n;
+      const a = was?.t ? (performance.now() - was.t) / 360 : 1, k = a < 1 ? 1 + .7 * Math.sin(a * Math.PI) * (1 - a) : 1;   // a star just earned pops in once
+      const X = Math.round(x - 8), Y = Math.round(y - (out ? 30 : 20));
+      u.save(); if (k !== 1) { u.translate(X + 2, Y + 6); u.scale(k, k); u.translate(-X - 2, -Y - 6); } u.drawImage(si, X - 4, Y, 12, 12);
+      u.textAlign = 'left'; u.lineWidth = 3; u.strokeStyle = '#1f3a5c'; u.strokeText(String(n), X + 9, Y + 10); u.fillStyle = '#ffd166'; u.fillText(String(n), X + 9, Y + 10); u.restore(); u.textAlign = 'center'; } }
   u.font = '900 12px "Noto Sans KR", sans-serif';
   // cut off for an unpaid bill: a coin with a red mark over the roof
   { const ci = iconCanvas('coin'); for (const p of all) if (p.b && tops[p.key] && isOff(p) && !zoomShop) { const [x, y] = tops[p.key]; u.drawImage(ci, Math.round(x - 8), Math.round(y - 30), 16, 16); u.fillStyle = '#c0392b'; u.beginPath(); u.arc(x + 9, y - 28, 5, 0, 7); u.fill(); u.fillStyle = '#fff'; u.font = '900 9px "Noto Sans KR", sans-serif'; u.textAlign = 'center'; u.fillText('!', x + 9, y - 25); } }
