@@ -85,10 +85,11 @@ function frameBox({ cam, right, up }, box, ppu, pad) {
  * Render the scene to a W×H canvas; with crisp, add the outline and corner shading from a normal and a depth pass.
  * skip(mesh): meshes left out of those passes (the ground, see-through ghosts).
  */
-function shoot(scene, cam, box, W, H, { crisp, shadows = false, skip = () => false, soft = false, lw = 1 }) {
-  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true });
+function shoot(scene, cam, box, W, H, { crisp, shadows = false, skip = () => false, soft = false, lw = 1, smooth = false }) {
+  // smooth (the diorama look): smoothed edges and soft shadows, as in the short's village (out/diorama)
+  const renderer = new THREE.WebGLRenderer({ antialias: smooth, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1); renderer.setSize(W, H); renderer.setClearColor(0x000000, 0);
-  if (shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMap; }
+  if (shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = smooth ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap; }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.render(scene, cam);
   const out = document.createElement('canvas'); out.width = W; out.height = H; out.getContext('2d').drawImage(renderer.domElement, 0, 0);
@@ -109,33 +110,34 @@ function shoot(scene, cam, box, W, H, { crisp, shadows = false, skip = () => fal
   return out;
 }
 /** The warm sun (with or without shadows) and the sky light every render uses. */
-function addLights(scene, shadows, mapSize = 2048) {
-  const sun = new THREE.DirectionalLight(0xfff4dc, 1.75); sun.position.set(-1.0, 3.4, 0.3).multiplyScalar(30);   // high sun: short shadows (a tall building's long shadow read as an overlay)
-  if (shadows) { sun.castShadow = true; sun.shadow.mapSize.set(mapSize, mapSize); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 120 }); sun.shadow.bias = -0.0015; }
-  scene.add(sun, new THREE.HemisphereLight(0xb8ecff, 0xe6d7a8, 2.25));   // a sky-blue fill: shaded sides turn cool and clear, not dark
+function addLights(scene, shadows, mapSize = 2048, diorama = false) {
+  const sun = new THREE.DirectionalLight(diorama ? 0xfff1d8 : 0xfff4dc, diorama ? 2.1 : 1.75); sun.position.set(-1.0, 3.4, 0.3).multiplyScalar(30);   // high sun: short shadows (a tall building's long shadow read as an overlay)
+  if (shadows) { sun.castShadow = true; sun.shadow.mapSize.set(mapSize, mapSize); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 120 }); sun.shadow.bias = diorama ? -0.0004 : -0.0015; if (diorama) sun.shadow.radius = 3; }
+  scene.add(sun, diorama ? new THREE.HemisphereLight(0xcdf2ff, 0xf5e2b8, 1.9) : new THREE.HemisphereLight(0xb8ecff, 0xe6d7a8, 2.25));   // a sky-blue fill: shaded sides turn cool and clear, not dark
 }
 
 /**
  * Render the exterior ('ext') or the stacked cross-section ('section'). Returns { canvas, labels: [{x, y, text, count}] } in canvas pixels.
  * opt.res: pixels per map pixel (1 = the map's 40 px tile; 2 draws the same picture with twice the detail, lines kept as thick). The result carries res.
  * opt.look: how a cut-away is drawn (see buildSection).
+ * opt.diorama: the map's look since 2026-11-29 — the short's light, soft shadows, smoothed edges and no drawn outline.
  */
 export function renderView(input, view = 'ext', opt = {}) {
   const spec = input.style_ ? input : normalize(input);   // normalized specs carry style_
   const res = opt.res === .5 ? .5 : Math.max(1, Math.round(opt.res ?? 1));   // .5: half the pixels, shown at twice the size (the map's chunky pixels)
   const scene = new THREE.Scene(), iso = isoCamera(100, 400), cam = iso.cam;
-  addLights(scene, true, res > 1 ? 4096 : 2048);   // finer pixels need a finer shadow map, or the shadows go blocky
+  addLights(scene, true, res > 1 ? 4096 : 2048, !!opt.diorama);   // finer pixels need a finer shadow map, or the shadows go blocky
   let labels = [], fixtures = [], plan = null, signSpot = null;
   if (view === 'section') { const sec = buildSection(spec, { owned: opt.owned, floor: opt.floor, look: opt.look }); scene.add(sec.group); labels = sec.labels; fixtures = sec.fixtures; plan = sec.plan; } else { setTexel(res < 1 ? 2.4 : 1); const root = buildExterior(spec); setTexel(1); scene.add(root); signSpot = root.userData.sign ?? null; }
-  const crisp = opt.crisp ?? CRISP;
+  const crisp = opt.crisp ?? (opt.diorama ? false : CRISP);
   if (crisp && opt.cel) toCel(scene);   // cel bands dull the walls here, so they are off unless asked for
   const box = new THREE.Box3().setFromObject(scene), { W, H } = frameBox(iso, box, PPU * res, view === 'section' ? { l: 8 * res, r: 18 * res, b: 12 * res, t: 8 * res } : { l: 10 * res, r: 56 * res, b: 26 * res, t: 10 * res });
   // a building keeps room on the right and below for its shadow; a cut-away (a low floor plate) needs little, and every pixel saved is a bigger room on a phone
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.36, color: 0x173f78 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: opt.diorama ? 0.26 : 0.36, color: 0x173f78 }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   // one upper floor alone: the shadow falls under that floor, not on the ground far below it
   if (view === 'section' && plan?.floors?.length > 1 && opt.floor !== undefined) ground.position.y = (plan.floors[Math.max(0, Math.min(plan.floors.length - 1, opt.floor))].y || .14) - .14;
-  const out = shoot(scene, cam, box, W, H, { crisp, lw: Math.max(1, Math.round(res)), shadows: true, skip: (o) => o === ground || (o.material?.transparent && o.material.opacity < .6) });   // outlines on solid parts only
+  const out = shoot(scene, cam, box, W, H, { crisp, smooth: !!opt.diorama, lw: Math.max(1, Math.round(res)), shadows: true, skip: (o) => o === ground || (o.material?.transparent && o.material.opacity < .6) });   // outlines on solid parts only
   out.dataset.levels = spec.levels;
   const v = new THREE.Vector3(), project = (x, y, z) => { v.set(x, y, z).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
   const [ax, ay] = project(0, 0, 0), anchor = { x: ax, y: ay };   // where the ground origin lands in the canvas

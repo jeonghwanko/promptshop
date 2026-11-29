@@ -26,7 +26,11 @@ export const PICK = new URLSearchParams(location.search).get('pick') === 'grid' 
 
 // the map canvas and its projection
 export const pr = islesProjection(), map = $('map'); map.width = pr.width; map.height = pr.height;
-export const g = map.getContext('2d'); g.imageSmoothingEnabled = false;
+// The map is painted on a screen-sized canvas at the screen's own resolution, in map coordinates (mapview.js viewLayer()): a cat
+// island drawn as one picture the size of the whole map and scaled up by the zoom smeared (2026-11-29 "영상처럼 깔끔하게").
+// The map element itself is never drawn on: it only sizes the scroll area and takes the taps.
+export const view = document.createElement('canvas'); view.className = 'mapview'; map.after(view);
+export const g = view.getContext('2d');
 
 /** The map's walkers. Nobody lives here until someone builds. */
 export const sim = new TownSim(11, { w: WORLD.w, d: WORLD.d, isRoad: () => false, lots: [] }, { base: 0 });

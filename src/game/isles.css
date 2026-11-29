@@ -1,10 +1,11 @@
-  :root { --ground:#e8dcc4; --ink:#2e241a; --dim:#7a6a55; --card:#f3ead8; --line:#d4c4a6; --accent:#3f7a74; --hot:#c0392b; --gold:#e3a72f; --sea:#1f86c0;
+  :root { --ground:#e8dcc4; --ink:#2e241a; --dim:#7a6a55; --card:#f3ead8; --line:#d4c4a6; --accent:#3f7a74; --hot:#c0392b; --gold:#e3a72f; --sea:#1f86c0; --sea-map:#7fd3f2;
           --f-disp:"Jua","Noto Sans KR",sans-serif; --f-ui:"Noto Sans KR",system-ui,sans-serif; }
   html, body { height:100%; overflow:hidden; }
-  body { margin:0; background:var(--sea); color:var(--ink); font:14px/1.55 var(--f-ui); }
-  .mapbox { position:fixed; inset:0; overflow:auto; scrollbar-width:none; cursor:grab; touch-action:none; background:var(--sea); }
+  body { margin:0; background:var(--sea-map); color:var(--ink); font:14px/1.55 var(--f-ui); }
+  .mapbox { position:fixed; inset:0; overflow:auto; scrollbar-width:none; cursor:grab; touch-action:none; background:var(--sea-map); }
   .mapbox::-webkit-scrollbar { display:none; } .mapbox.drag { cursor:grabbing; }
-  #map { display:block; image-rendering:pixelated; margin:40vh 30vw; }   /* sea around the world so any island can come to any part of the screen */
+  #map { display:block; opacity:0; margin:40vh 30vw; }   /* sea around the world so any island can come to any part of the screen; the picture is the .mapview canvas over it (state.js) */
+  .mapview { position:fixed; left:0; top:0; pointer-events:none; }
   .hud { position:fixed; z-index:5; display:flex; flex-direction:column; gap:6px; pointer-events:none; }
   .hud > * { pointer-events:auto; }
   .pill { background:rgba(251,246,236,.95); border-radius:14px; padding:6px 12px; box-shadow:0 3px 0 rgba(20,40,60,.35); display:flex; align-items:center; gap:8px; }

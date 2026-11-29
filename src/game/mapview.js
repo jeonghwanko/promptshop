@@ -3,7 +3,7 @@
 import { join } from './panel.js';
 import { SLOTS, centerOf, PLOT, dockOf, neighbours, bridgeTiles, placePlot } from '../v2/isles.js';
 import { BRIDGE } from './rules.js';
-import { renderView, stampSign } from '../v2/render.js';
+import { renderView } from '../v2/render.js';
 import { normalize } from '../v2/spec.js';
 import { isCatBuilding } from '../v2/catvox.js';
 import { drawWaves } from '../v2/ground.js';
@@ -12,7 +12,7 @@ import { drawGuest } from './special.js';
 import { drawPerson } from '../v2/townview.js';
 import { iconCanvas, EMOJI } from '../ui/icons.js';
 import { START_STOCK } from './rules.js';
-import { S, me, pr, map, g, sim, pops, boats, splash, FROM } from './state.js';
+import { S, me, pr, map, view, g, sim, pops, boats, splash, FROM } from './state.js';
 import { allPlots, starsInfo, servesOf, nameOf, isOff, roadPath, plantTiles, slotUse, slotSupply, useOf, waterOn, takenSet, tilesOf } from './model.js';
 import { heldBack } from './utility.js';
 import { site, drawSite, drawFestBoat, drawBoat } from './mapfx.js';
@@ -22,27 +22,25 @@ import { picking, pickSpot } from './guide.js';
 import { placeLog } from './buildlog.js';
 import { placeAsk } from './build.js';
 
-// each building is rendered once into a sprite (with its alpha, for picking by pixel)
-// at half resolution, then doubled: the map's chunky pixels (the ground is painted the same way, see ground.js). A cat building
-// (catvox.js) is drawn at twice the resolution and smoothed down instead: at half, its faces smeared and its voxels read as broken (2026-11-29)
-function smooth({ canvas: c, anchor }) {
-  const o = document.createElement('canvas'); o.width = Math.ceil(c.width / 2); o.height = Math.ceil(c.height / 2); const og = o.getContext('2d');
-  og.imageSmoothingEnabled = true; og.imageSmoothingQuality = 'high'; og.drawImage(c, 0, 0, o.width, o.height);
-  return { canvas: o, anchor: { x: anchor.x / 2, y: anchor.y / 2 } };
+// Each building is rendered once, in the diorama look (soft shadows, no outline, the short's light: render.js diorama), at
+// HI pixels per map pixel: `hi` is what is drawn (scaled down by the screen-resolution map, so it stays sharp when zoomed in),
+// `canvas` the same picture at map pixels for picking by pixel, see-through tests and the alpha (2026-11-29 "고양이 섬은 디오라마풍")
+const HI = 2;
+function atMap({ canvas: c, anchor }) {
+  const o = document.createElement('canvas'); o.width = Math.ceil(c.width / HI); o.height = Math.ceil(c.height / HI); const og = o.getContext('2d');
+  og.imageSmoothingEnabled = true; og.imageSmoothingQuality = 'high'; og.drawImage(c, 0, 0, c.width / HI, c.height / HI);
+  return { canvas: o, anchor: { x: anchor.x / HI, y: anchor.y / HI } };
 }
-function chunky({ canvas: c, anchor, sign }) {
-  const o = document.createElement('canvas'); o.width = c.width * 2; o.height = c.height * 2; const og = o.getContext('2d');
-  og.imageSmoothingEnabled = false; og.drawImage(c, 0, 0, o.width, o.height); if (sign) stampSign(o, sign, 2);   // the sign's picture in crisp map pixels
-  return { canvas: o, anchor: { x: anchor.x * 2, y: anchor.y * 2 } };
-}
+/** Draw a building's picture (or one made from it, the same size as `hi`) with its top-left at map point (x, y). */
+function art(s, x, y, src = s.hi) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(src, x, y, src.width / HI, src.height / HI); }
 const sprites = new Map();
 function sprite(p) {
   const k = p.key + ':' + p.b.at + ':' + (p.look ?? 0), s = sprites.get(p.key); if (s && s.k === k) return s;
-  try { const spec = normalize(p.b.input); spec.frontTier = p.look ?? 0; const { canvas, anchor } = isCatBuilding(spec) ? smooth(renderView(spec, 'ext', { res: 2 })) : chunky(renderView(spec, 'ext', { res: .5 })), alpha = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  try { const spec = normalize(p.b.input); spec.frontTier = p.look ?? 0; const shot = renderView(spec, 'ext', { res: HI, diorama: true }), { canvas, anchor } = atMap(shot), alpha = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
     // the roof's top: the first painted row near the building's middle (the picture has room above it, and props stand to the sides)
     const W = canvas.width, x0 = Math.max(0, Math.round(anchor.x - W / 10)), x1 = Math.min(W, Math.round(anchor.x + W / 10)), painted = (y) => { for (let x = x0; x < x1; x++) if (alpha[(y * W + x) * 4 + 3] > 40) return true; return false; };
     let top = 0; while (top < canvas.height - 1 && !painted(top)) top++;
-    const n = { canvas, anchor, k, alpha, top, cat: isCatBuilding(spec) }; sprites.set(p.key, n); return n; } catch { return null; }
+    const n = { canvas, hi: shot.canvas, anchor, k, alpha, top, cat: isCatBuilding(spec) }; sprites.set(p.key, n); return n; } catch { return null; }
 }
 // the unbuilt part of a building is promised as a faint dark silhouette of its own shape (no glow)
 const silC = document.createElement('canvas'), silG = silC.getContext('2d');
@@ -52,9 +50,9 @@ function silhouette(src, color = '#3a2a1c') {
 }
 /** Draw src at (x0, y0) filled up from the ground to `edge` (px from its top): a faint silhouette above, the real thing below a
  *  ragged edge (each 4 px column a little off, like courses being laid). */
-function filled(src, x0, y0, edge, w, h) {
-  g.save(); g.globalAlpha = .22; g.drawImage(silhouette(src), x0, y0); g.restore();
-  g.save(); g.beginPath(); for (let c = 0; c < w; c += 4) { const top = Math.max(0, edge + ((c / 4 * 7) % 3) * 2); g.rect(x0 + c, y0 + top, 4, h - top); } g.clip(); g.drawImage(src, x0, y0); g.restore();
+function filled(src, x0, y0, edge, w, h) {   // src may be finer than w×h (a building's hi picture): it is drawn at w×h
+  g.save(); g.globalAlpha = .22; g.drawImage(silhouette(src), x0, y0, w, h); g.restore();
+  g.save(); g.beginPath(); for (let c = 0; c < w; c += 4) { const top = Math.max(0, edge + ((c / 4 * 7) % 3) * 2); g.rect(x0 + c, y0 + top, 4, h - top); } g.clip(); g.drawImage(src, x0, y0, w, h); g.restore();
 }
 // A building in front that covers much of one behind it turns see-through where that one stands (every other chunky pixel), so every shop stays in
 // sight: only the covered part, only while it covers. Worked out when the layout changes, not every frame.
@@ -88,9 +86,9 @@ function ghostsFor(list) {   // list: [{ key, s, x0, y0, d }]
   return ghosts;
 }
 /** A building with no power: its picture with the colour drained out (cached on the sprite). */
-function offOf(sp) {
-  if (sp.off) return sp.off; const c = document.createElement('canvas'); c.width = sp.canvas.width; c.height = sp.canvas.height; const cg = c.getContext('2d');
-  cg.drawImage(sp.canvas, 0, 0); const im = cg.getImageData(0, 0, c.width, c.height), d = im.data;
+function offOf(sp) {   // as fine as sp.hi: drawn with art()
+  if (sp.off) return sp.off; const c = document.createElement('canvas'); c.width = sp.hi.width; c.height = sp.hi.height; const cg = c.getContext('2d');
+  cg.drawImage(sp.hi, 0, 0); const im = cg.getImageData(0, 0, c.width, c.height), d = im.data;
   for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const L = d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11;
     d[i] = (L * .75 + d[i] * .25) * .86 + 6; d[i + 1] = (L * .75 + d[i + 1] * .25) * .86 + 10; d[i + 2] = (L * .75 + d[i + 2] * .25) * .86 + 22; }
   cg.putImageData(im, 0, 0); return sp.off = c;
@@ -265,19 +263,26 @@ function drawChoice() {
 // Words and marks over the map (names, stars, coin pops, bridge tags) on a layer at the screen's own resolution, in map
 // coordinates: the map canvas is pixel art scaled up with the zoom, and text drawn into it blurs and breaks when zoomed in.
 const starSeen = new Map();   // plot key → the star count last seen and when it reached ★5 (for the pop-in)
-const lab = document.createElement('canvas'), u = lab.getContext('2d'); lab.className = 'maplabels'; map.after(lab);
+const lab = document.createElement('canvas'), u = lab.getContext('2d'); lab.className = 'maplabels'; view.after(lab);
 function labelLayer() {
   const d = window.devicePixelRatio || 1, W = Math.round(innerWidth * d), H = Math.round(innerHeight * d);
   if (lab.width !== W || lab.height !== H) { lab.width = W; lab.height = H; lab.style.width = innerWidth + 'px'; lab.style.height = innerHeight + 'px'; }   // px, not 100vh: on a phone 100vh is taller than the screen
   u.setTransform(1, 0, 0, 1, 0, 0); u.clearRect(0, 0, W, H);
   const r = map.getBoundingClientRect(), k = r.width / map.width; u.setTransform(d * k, 0, 0, d * k, d * r.left, d * r.top); u.imageSmoothingEnabled = false;
 }
+// the map's picture: the screen-sized canvas, cleared, then set to draw in map coordinates (state.js)
+function viewLayer() {
+  const d = window.devicePixelRatio || 1, W = Math.round(innerWidth * d), H = Math.round(innerHeight * d);
+  if (view.width !== W || view.height !== H) { view.width = W; view.height = H; view.style.width = innerWidth + 'px'; view.style.height = innerHeight + 'px'; }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+  const r = map.getBoundingClientRect(), k = r.width / map.width; g.setTransform(d * k, 0, 0, d * k, d * r.left, d * r.top); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+}
 /** Draw one frame of the map. */
 export function drawMap(dt) {
-  labelLayer();
+  labelLayer(); viewLayer();
   const { hover, moving, building, myDoc, mySlot } = S;
   for (const p of pops) p.t += dt; while (pops.length && pops[0].t > 1.4) pops.shift();
-  g.clearRect(0, 0, map.width, map.height); if (S.landAnim) drawLandAnim(dt); else g.drawImage(S.ground, 0, 0);
+  if (S.landAnim) drawLandAnim(dt); else g.drawImage(S.ground, 0, 0);
   { const box = map.parentElement, z = S.zoom || 1, x0 = (box.scrollLeft - map.offsetLeft) / z, y0 = (box.scrollTop - map.offsetTop) / z;   // only what is on screen
     drawWaves(g, S.ground.waves, performance.now() / 1000, [x0, y0, x0 + box.clientWidth / z, y0 + box.clientHeight / z]); }
   drawChoice();
@@ -288,7 +293,7 @@ export function drawMap(dt) {
   if (S.current?.key) { const p = all.find(x => x.key === S.current.key); if (p) outline(p.x, p.z, PLOT[p.size], '#ffd166'); }
   const items = [], tops = {};
   if (moving && hover) { const p = all.find(q => q.key === moving.key), sp = p && sprite(p); if (sp) { const n = PLOT[p.size], [px, py] = pr.P(hover.x + n / 2, hover.z + n / 2), lift = 10 + Math.sin(performance.now() / 160) * 2;
-    items.push({ d: 1e9, draw: () => { g.globalAlpha = .85; g.drawImage(sp.canvas, Math.round(px - sp.anchor.x), Math.round(py - sp.anchor.y - lift)); g.globalAlpha = 1; } }); } }
+    items.push({ d: 1e9, draw: () => { g.globalAlpha = .85; art(sp, px - sp.anchor.x, py - sp.anchor.y - lift); g.globalAlpha = 1; } }); } }
   const zs = S.zoomShop; if (zs) { zs.t = Math.max(0, Math.min(1, zs.t + zs.dir * dt / .4)); if (zs.dir < 0 && zs.t === 0) S.zoomShop = null; }
   const zoomShop = S.zoomShop;
   const ghostMap = zoomShop || moving ? new Map() : ghostsFor(all.filter(p => p.b && S.landing?.key !== p.key).map(p => { const s = sprite(p); if (!s) return null; const n = PLOT[p.size], [px, py] = pr.P(p.x + n / 2, p.z + n / 2);
@@ -296,7 +301,7 @@ export function drawMap(dt) {
   for (const p of all) { if (!p.b || (moving && p.key === moving.key)) continue; const s = sprite(p); if (!s) continue;
     const n = PLOT[p.size], [px, py] = pr.P(p.x + n / 2, p.z + n / 2);
     if (zoomShop?.key === p.key) { const u = zoomShop.t; if (u >= 1) continue; const e = u * u;   // the roof lifts away from an opened shop
-      items.push({ d: p.x + p.z + n, draw: () => { g.globalAlpha = 1 - e; g.drawImage(s.canvas, Math.round(px - s.anchor.x), Math.round(py - s.anchor.y - e * 60)); g.globalAlpha = 1; } }); continue; }
+      items.push({ d: p.x + p.z + n, draw: () => { g.globalAlpha = 1 - e; art(s, px - s.anchor.x, py - s.anchor.y - e * 60); g.globalAlpha = 1; } }); continue; }
     tops[p.key] = [px, py - s.anchor.y + s.top + 6];   // just over the roof
     const lt = S.landing?.key === p.key ? performance.now() - S.landing.t0 : 1e9;
     if (lt < 450) {   // just finished: the rest fills in, it lights up for an instant, one squash beat (the foot stays put)
@@ -304,16 +309,16 @@ export function drawMap(dt) {
       const [sx, sy] = b < 0 ? [1, 1] : b < 80 ? [1.04, .93] : b < 200 ? [.985, 1.03] : b < 320 ? [.985 + .015 * (b - 200) / 120, 1.03 - .03 * (b - 200) / 120] : [1, 1];
       const lit = b >= 0 && b < 33 ? .3 : b >= 33 && b < 66 ? .15 : 0;
       items.push({ d: p.x + p.z + n, draw: () => { g.save(); g.translate(Math.round(px), Math.round(py)); g.scale(sx, sy);
-        if (rev < 1) filled(s.canvas, -s.anchor.x, -s.anchor.y, Math.round(s.anchor.y - rev * s.anchor.y), s.canvas.width, s.canvas.height); else g.drawImage(s.canvas, -s.anchor.x, -s.anchor.y);
-        if (isDark(p)) g.drawImage(offOf(s), -s.anchor.x, -s.anchor.y);   // dark until power reaches it
+        if (rev < 1) filled(s.hi, -s.anchor.x, -s.anchor.y, Math.round(s.anchor.y - rev * s.anchor.y), s.hi.width / HI, s.hi.height / HI); else art(s, -s.anchor.x, -s.anchor.y);
+        if (isDark(p)) art(s, -s.anchor.x, -s.anchor.y, offOf(s));   // dark until power reaches it
         g.restore(); }, key: p.key, s, px, py }); continue; }
     const gh = ghostMap.get(p.key);
     items.push({ gh, d: p.x + p.z + n, draw: () => { const x0 = Math.round(px - s.anchor.x), y0 = Math.round(py - s.anchor.y);
       if (S.fadeBuildings < 1) {   // a toy (the delivery) wants the roads seen: the buildings cross-fade to faint grey silhouettes
-        const col = Math.max(0, (S.fadeBuildings - .3) / .7); if (col > 0) { g.globalAlpha = col; g.drawImage(s.canvas, x0, y0); } g.globalAlpha = .38 * (1 - col); g.drawImage(offOf(s), x0, y0); g.globalAlpha = 1; return; }
-      if (gh) { g.drawImage(gh.solid, x0, y0); g.globalAlpha = GHOST_A; g.drawImage(gh.ghost, x0, y0); g.globalAlpha = 1; } else g.drawImage(s.canvas, x0, y0);
-      if (isDark(p)) { g.drawImage(offOf(s), x0, y0); offMark(px, py - s.anchor.y + s.top); }   // no power: the colour drains out and a grey bolt shows why (not a dark blot)
-      const u = connectU(p.key); if (u != null && u >= 1) { lightUp(p, px, py); const f = Math.max(0, 1 - (u - 1) / .3); if (f > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = .45 * f; g.drawImage(s.canvas, x0, y0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; } } }, key: p.key, s, px, py }); }
+        const col = Math.max(0, (S.fadeBuildings - .3) / .7); if (col > 0) { g.globalAlpha = col; art(s, x0, y0); } g.globalAlpha = .38 * (1 - col); art(s, x0, y0, offOf(s)); g.globalAlpha = 1; return; }
+      if (gh) { g.drawImage(gh.solid, x0, y0); g.globalAlpha = GHOST_A; g.drawImage(gh.ghost, x0, y0); g.globalAlpha = 1; } else art(s, x0, y0);
+      if (isDark(p)) { art(s, x0, y0, offOf(s)); offMark(px, py - s.anchor.y + s.top); }   // no power: the colour drains out and a grey bolt shows why (not a dark blot)
+      const u = connectU(p.key); if (u != null && u >= 1) { lightUp(p, px, py); const f = Math.max(0, 1 - (u - 1) / .3); if (f > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = .45 * f; art(s, x0, y0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; } } }, key: p.key, s, px, py }); }
   if (!S.zoomShop) { drawPlants(items); drawVault(items, tops); drawGuest(items, tops); }
   if (building) { const n = PLOT[building.size], [px, py] = pr.P(building.x + n / 2, building.z + n / 2), st = building.stage; tops['@site'] = [px, py - Math.max(40, st.H * .6)]; items.push({ d: building.x + building.z + n, draw: () => {
       // a part just landed: squashed down a little, then a little tall (a few frames, the foot stays put)
