@@ -141,7 +141,7 @@ export function renderView(input, view = 'ext', opt = {}) {
   const [ax, ay] = project(0, 0, 0), anchor = { x: ax, y: ay };   // where the ground origin lands in the canvas
   const px = labels.map(l => { const [x, y] = project(l.pos.x, l.pos.y, l.pos.z); return { x, y, text: l.text, count: l.count }; });
   let sign = null; if (signSpot) { const [sx, sy] = project(signSpot.x, signSpot.y, signSpot.z); sign = { ...signSpot, sx, sy }; }
-  if (sign && res >= 1) stampSign(out, sign, 1, res);   // a half-size render is stamped by its caller after doubling (mapview chunky)
+  if (sign && res >= 1) stampSign(out, sign, 1, res * (sign.scale ?? 1));   // scale: a smaller board than the usual 1.33-unit one (a cat building's)   // a half-size render is stamped by its caller after doubling (mapview chunky)
   return { canvas: out, labels: px, anchor, fixtures, plan, project, res, sign };
 }
 

@@ -288,7 +288,7 @@ export function buildExterior(spec, section) {
     B.vox.forEach(([vx, vy, vz, c], i) => { m4.makeTranslation((vx + .5 - cxv) * u, (vy - lo[1] + .5) * u, (vz + .5 - czv) * u); im.setMatrixAt(i, m4); im.setColorAt(i, col.set(c)); });
     im.castShadow = true; im.receiveShadow = true; const g = new THREE.Group(); g.add(im); g.position.set(main.x, 0, main.z); cur.add(g);
     fz = main.z + (hi[2] + 1 - czv) * u;
-    if (spec.sign && B.sign) root.userData.sign = { x: main.x + (B.sign.x - cxv) * u, y: (B.sign.y - lo[1]) * u, z: main.z + (B.sign.z - czv) * u, face: 'side', icon: spec.sign.icon, fg: spec.sign.fg, bg: spec.sign.bg };
+    if (spec.sign && B.sign) root.userData.sign = { x: main.x + (B.sign.x - cxv) * u, y: (B.sign.y - lo[1]) * u, z: main.z + (B.sign.z - czv) * u, face: 'side', icon: spec.sign.icon, fg: spec.sign.fg, bg: spec.sign.bg, scale: 9 * u / 1.33 };   // the picture fits the 9-voxel board
     main.top = (hi[1] - lo[1] + 1) * u;
   }
   // how the owner shows on the building (see animalForm): an animal with nothing on its roof for "ears" (a penguin, a duck, a seal) shows its face instead, or the building shows no animal at all
