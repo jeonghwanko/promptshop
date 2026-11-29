@@ -9,6 +9,7 @@ import { isCatBuilding } from '../v2/catvox.js';
 import { drawWaves } from '../v2/ground.js';
 import { drawVault } from './vault.js';
 import { drawGuest } from './special.js';
+import { drawBoard, boardTop, drawTank, tankTop } from './voxprops.js';
 import { drawPerson } from '../v2/townview.js';
 import { iconCanvas, EMOJI } from '../ui/icons.js';
 import { START_STOCK } from './rules.js';
@@ -183,7 +184,7 @@ function drawPipe(p, upto = 1) {
   g.save(); g.strokeStyle = 'rgba(95,182,224,.9)'; g.lineWidth = 2; g.beginPath(); ws.slice(0, n).forEach(([x, z], i) => { const [px, py] = pr.P(x + .5, z + .5); i ? g.lineTo(px + 6, py + 2) : g.moveTo(px, py); }); g.stroke(); g.restore();
 }
 /** Where the cable leaves the plant: the top of its lamp post. */
-function plantTop(slot) { const [x, z] = plantTiles(slot)[0], [px, py] = pr.P(x + .5, z + .5), cap = slotSupply(slot)[0]; const per = Math.min(6, Math.ceil(cap / 2)); return [Math.round(px), Math.round(py - 16 - Math.ceil(cap / per) * 7)]; }   // (the board stands 6 px up on its posts)
+function plantTop(slot) { const [x, z] = plantTiles(slot)[0], [px, py] = pr.P(x + .5, z + .5), cap = slotSupply(slot)[0]; return [Math.round(px), Math.round(py - boardTop(cap) + 3)]; }   // under the board's roof
 /** A building being connected: how far along (0–1), or null. */
 function connectU(key) { const c = S.connect; if (!c || c.key !== key) return null; const u = (performance.now() - c.t0) / c.dur; if (u > 1.4) { S.connect = null; return null; } return u; }
 function drawPlants(items) {
@@ -192,36 +193,19 @@ function drawPlants(items) {
     const left = [sup[0] - use[0] + hold[0], sup[1] - use[1] + hold[1]], grow = mine && S.plantGrow && t - S.plantGrow.t0 < 500 ? S.plantGrow : null;
     const squash = (k) => grow?.k === k ? 1 - .15 * Math.sin(Math.min(1, (t - grow.t0) / 500) * Math.PI) : 1;
     // the power plant: a low cabinet with its lamps on top, lit = power left (all lit at first; each building takes one away)
-    { const [x, z] = tiles[0], [px, py] = pr.P(x + .5, z + .5), cap = sup[0], per = Math.min(6, Math.ceil(cap / 2)), rows = Math.ceil(cap / per), k = squash(0);
+    { const [x, z] = tiles[0], [px, py] = pr.P(x + .5, z + .5), cap = sup[0], k = squash(0);
       items.push({ d: x + z + .5, draw: () => { g.save(); g.translate(Math.round(px), Math.round(py)); g.scale(1, k);
-        g.fillStyle = 'rgba(40,110,90,.22)'; g.beginPath(); g.ellipse(2, 1, 15, 5, 0, 0, 7); g.fill();
-        // a wooden lamp board on two posts (a thing in the world, not a panel): lit lamps = power left. Diorama look: rounded wood, round glowing bulbs
-        const W = Math.max(22, per * 7 + 6) + 2 & ~1, H = 10 + rows * 7 + 1 & ~1, lift = 6, rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
-        g.fillStyle = '#9a6a40'; rr(-W / 2 + 2, -lift - 2, 2.4, lift + 2.4, 1.2); rr(W / 2 - 4.4, -lift - 2, 2.4, lift + 2.4, 1.2);
-        g.fillStyle = '#a8703e'; rr(-W / 2, -H - lift, W, H, 3); g.fillStyle = '#d9a066'; rr(-W / 2 + 1.4, -H - lift + 1.4, W - 2.8, H - 2.8, 2.2);
-        g.fillStyle = 'rgba(255,255,255,.28)'; rr(-W / 2 + 2, -H - lift + 1.8, W - 4, 1.8, .9);
-        for (let i = 0; i < cap; i++) { const r = Math.floor(i / per), c = i % per, lx = -per * 3.5 + c * 7 + 2.5, ly = -H - lift + 6.5 + r * 7;
-          const lit = i < left[0], going = d && lit && i >= left[0] - d[0], on = lit && !(going && !blink);
-          if (on) { g.fillStyle = 'rgba(255,214,102,.38)'; g.beginPath(); g.arc(lx, ly, 4.2, 0, 7); g.fill(); }
-          g.fillStyle = lit ? (going && !blink ? '#c9a46a' : '#ffd166') : '#8a6040'; g.beginPath(); g.arc(lx, ly, 2.4, 0, 7); g.fill();
-          if (on) { g.fillStyle = '#fff6d0'; g.beginPath(); g.arc(lx - .8, ly - .8, .9, 0, 7); g.fill(); } }
+        // the lamp board in voxels (voxprops.js): lit bulbs = power left; those about to be used blink dim
+        drawBoard(g, 0, 0, cap, Math.max(0, left[0]), d && !blink ? left[0] - d[0] : Infinity);
         g.restore();
-        if (mine && left[0] <= 0) warnMark(Math.round(px), Math.round(py - H - lift - 16));   // no lamp left: it asks to be grown before anything is built
+        if (mine && left[0] <= 0) warnMark(Math.round(px), Math.round(py - boardTop(cap) - 12));   // no lamp left: it asks to be grown before anything is built
       } });
     }
     // the water tank (from 동네 on): a wooden barrel with a glass strip, its water the water left
     if (waterOn(slot)) { const [x, z] = tiles[1], [px, py] = pr.P(x + .5, z + .5), cap = sup[1], k = squash(1), H = 24, f = Math.max(0, left[1]) / cap, fd = d ? Math.max(0, left[1] - d[1]) / cap : f;
       items.push({ d: x + z + .5, draw: () => { g.save(); g.translate(Math.round(px), Math.round(py)); g.scale(1, k);
-        g.fillStyle = 'rgba(40,110,90,.22)'; g.beginPath(); g.ellipse(2, 1, 13, 4.5, 0, 0, 7); g.fill();
-        // a round wooden barrel (diorama look): lit on the sun's side, two hoops, an oval top, a rounded glass strip showing the water
-        const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); }, wood = g.createLinearGradient(-10, 0, 10, 0);
-        wood.addColorStop(0, '#dca46a'); wood.addColorStop(.55, '#b97f4a'); wood.addColorStop(1, '#94603a');
-        g.fillStyle = wood; rr(-10, -H, 20, H, [2, 2, 5, 5]);
-        g.fillStyle = '#7a5238'; rr(-10, -H + 6.5, 20, 1.8, .9); rr(-10, -6.5, 20, 1.8, .9);
-        g.fillStyle = '#e8b880'; g.beginPath(); g.ellipse(0, -H, 10, 2.6, 0, 0, 7); g.fill(); g.fillStyle = '#c98a4e'; g.beginPath(); g.ellipse(0, -H, 7.5, 1.7, 0, 0, 7); g.fill();
-        g.fillStyle = '#2f5a7a'; rr(-3, -H + 3, 6, H - 5, 3);
-        const wh = (H - 7) * (blink ? fd : f); if (wh > .5) { g.fillStyle = '#5fb6e0'; rr(-2, -3 - wh, 4, wh + 1, 2); g.fillStyle = '#d8f3ff'; rr(-2, -3 - wh, 4, 1.2, .6); }
-        g.restore(); if (mine && left[1] <= 0) warnMark(Math.round(px), Math.round(py - H - 16)); } });
+        drawTank(g, 0, 0, blink ? fd : f);   // a wooden barrel in voxels with a glass strip: its water the water left (voxprops.js)
+        g.restore(); if (mine && left[1] <= 0) warnMark(Math.round(px), Math.round(py - tankTop() - 12)); } });
     }
   }
 }

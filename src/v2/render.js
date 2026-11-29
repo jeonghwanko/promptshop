@@ -152,8 +152,11 @@ export function renderView(input, view = 'ext', opt = {}) {
  * voxels: [[x, y, z, '#rrggbb'], ...] with y up; k: screen pixels per voxel unit. Returns a canvas.
  */
 /** bounds: [[x0, y0, z0], [x1, y1, z1]] to frame several pictures alike (an animation's frames); else the voxels' own box. */
-export function renderVoxels(voxels, { k = 3, crisp = true, bounds = null, yaw, pitch, character = false } = {}) {
+export function renderVoxels(voxels, { k = 3, crisp = true, bounds = null, yaw, pitch, character = false, diorama = false, unit = 1 } = {}) {
   // character: a figure off the map (the guide): its own angle, a light from the front and a clean outline
+  // diorama: a prop on the map (2026-11-29) — the buildings' diorama light, a soft shadow on the ground, smoothed edges, no outline;
+  // the canvas carries .anchor, where the ground origin lands. unit: world units per voxel (k stays pixels per voxel)
+  if (diorama) return renderProp(voxels, k, unit);
   const scene = new THREE.Scene(), iso = isoCamera(300, 1000, yaw, pitch);
   if (character) { const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(-.6, 1.2, 1.4).multiplyScalar(30); scene.add(key, new THREE.HemisphereLight(0xffffff, 0xa9b8c8, 1.9)); } else addLights(scene, false);
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), voxels.length);
@@ -163,6 +166,24 @@ export function renderVoxels(voxels, { k = 3, crisp = true, bounds = null, yaw, 
   scene.add(mesh);
   const { W, H } = frameBox(iso, box, k, { l: 2, r: 2, b: 2, t: 2 });
   return shoot(scene, iso.cam, box, W, H, { crisp, soft: character });
+}
+
+function renderProp(voxels, k, unit) {
+  const scene = new THREE.Scene(), iso = isoCamera(300, 1000);
+  addLights(scene, true, 2048, true);
+  // a voxel [x, y, z, colour, true] glows: its own colour whatever the light (a lit bulb)
+  const m = new THREE.Matrix4(), col = new THREE.Color(), box = new THREE.Box3(), geo = new THREE.BoxGeometry(unit, unit, unit);
+  for (const glow of [false, true]) { const list = voxels.filter(v => !!v[4] === glow); if (!list.length) continue;
+    const mesh = new THREE.InstancedMesh(geo, glow ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial(), list.length);
+    list.forEach(([x, y, z, c], i) => { m.makeTranslation((x + .5) * unit, (y + .5) * unit, (z + .5) * unit); mesh.setMatrixAt(i, m); mesh.setColorAt(i, col.set(c));
+      box.expandByPoint(new THREE.Vector3(x * unit, y * unit, z * unit)); box.expandByPoint(new THREE.Vector3((x + 1) * unit, (y + 1) * unit, (z + 1) * unit)); });
+    mesh.castShadow = true; mesh.receiveShadow = !glow; scene.add(mesh); }
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.26, color: 0x173f78 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const ppu = k / unit, { W, H } = frameBox(iso, box, ppu, { l: 4, r: Math.round(ppu * 1.2) + 4, b: Math.round(ppu * .6) + 4, t: 4 });   // room right and below for the shadow
+  const out = shoot(scene, iso.cam, box, W, H, { crisp: false, smooth: true, shadows: true });
+  const v = new THREE.Vector3(0, 0, 0).project(iso.cam); out.anchor = { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H };
+  return out;
 }
 
 /**

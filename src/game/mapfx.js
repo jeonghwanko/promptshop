@@ -1,6 +1,7 @@
 // Things drawn over the island map: a building site, the festival boat, the ordinary boats.
 // Each takes the canvas context and the map projection, and draws what it is given; the game state stays in main.js.
 import { PLOT } from '../v2/isles.js';
+import { drawBoatVox } from './voxprops.js';
 
 /** The building site's own state: its sparks and dust, a finished build's dust burst (done), the staked spot before building (pending). */
 export const site = { parts: [], t: 0, done: null, pending: null, dt: 0, step(dt) { this.dt = dt; this.t += dt; } };
@@ -93,25 +94,16 @@ export function drawSite(g, pr, half, building) {
   }
 }
 
-/** The festival boat: a big boat with bunting and a deck full of people. */
+/** The festival boat: a big voxel boat with two sails, bunting and a deck full of people while it comes (voxprops.js, diorama look). */
 export function drawFestBoat(g, pr, fest) {
-  if (!fest) return; const [px, py] = pr.P(fest.x, fest.z), x = Math.round(px), y = Math.round(py + Math.sin(fest.bt * 2) * 2), s = 2;
-  g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x - 13 * s, y + 3 * s, 26 * s, 2);
-  g.fillStyle = '#6b4026'; g.beginPath(); g.moveTo(x - 14 * s, y - 3 * s); g.lineTo(x + 14 * s, y - 3 * s); g.lineTo(x + 10 * s, y + 3 * s); g.lineTo(x - 10 * s, y + 3 * s); g.closePath(); g.fill();
-  g.fillStyle = '#c0392b'; g.fillRect(x - 14 * s, y - 4 * s, 28 * s, 2 * s);
-  for (const mx of [-6, 6]) { g.fillStyle = '#3a2418'; g.fillRect(x + mx * s, y - 26 * s, 2, 22 * s); g.fillStyle = '#f4f1ea'; g.beginPath(); g.moveTo(x + mx * s + 2, y - 25 * s); g.lineTo(x + mx * s + 11 * s, y - 9 * s); g.lineTo(x + mx * s + 2, y - 9 * s); g.closePath(); g.fill(); }
-  const cols = ['#e2432f', '#ffcf3f', '#4ee0c1', '#b79cff', '#ff8fa3']; for (let k = 0; k < 9; k++) { const u = k / 8, fx = x - 6 * s + u * 12 * s, fy = y - 26 * s + Math.sin(u * Math.PI) * 4 * s; g.fillStyle = cols[k % 5]; g.fillRect(Math.round(fx) - 1, Math.round(fy), 3, 4); }
-  if (fest.state === 'coming') { const n = Math.min(14, fest.total); for (let k = 0; k < n; k++) { g.fillStyle = cols[k % 5]; g.fillRect(x - 11 * s + (k % 7) * 3.2 * s, y - 7 * s - Math.floor(k / 7) * 3, 3, 4); } }
+  if (!fest) return; const [px, py] = pr.P(fest.x, fest.z), y = py + Math.sin(fest.bt * 2) * 2;
+  wake(g, px, py, 30); drawBoatVox(g, px, y, fest.state === 'coming' ? Math.min(14, fest.total) : 0, true);
 }
 
-/** An ordinary boat bringing guests: a hull, a sail, a few heads while it is coming in. */
+/** An ordinary boat bringing guests: a voxel hull, a mast and a sail, a few guests while it is coming in. */
 export function drawBoat(g, pr, b) {
-  const [px, py] = pr.P(b.x, b.z), x = Math.round(px), y = Math.round(py + Math.sin(b.t * 3) * 1.5);
-  g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x - 12, y + 3, 24, 1);
-  g.fillStyle = '#6b4026'; g.beginPath(); g.moveTo(x - 13, y - 3); g.lineTo(x + 13, y - 3); g.lineTo(x + 9, y + 3); g.lineTo(x - 9, y + 3); g.closePath(); g.fill();
-  g.fillStyle = '#8a5a34'; g.fillRect(x - 13, y - 4, 26, 2);
-  g.fillStyle = '#3a2418'; g.fillRect(x, y - 24, 1, 21);
-  g.fillStyle = '#f4f1ea'; g.beginPath(); g.moveTo(x + 1, y - 23); g.lineTo(x + 12, y - 7); g.lineTo(x + 1, y - 7); g.closePath(); g.fill();
-  g.fillStyle = '#c0392b'; g.fillRect(x - 1, y - 27, 6, 3);
-  if (b.state !== 'out') for (let k = 0; k < Math.min(5, b.people); k++) { g.fillStyle = ['#c0392b', '#2e86ab', '#e3b448', '#5b8a6a', '#8064a2'][k]; g.fillRect(x - 9 + k * 4, y - 7, 2, 3); }
+  const [px, py] = pr.P(b.x, b.z), y = py + Math.sin(b.t * 3) * 1.5;
+  wake(g, px, py, 18); drawBoatVox(g, px, y, b.state !== 'out' ? Math.min(5, b.people) : 0);
 }
+/** A soft white ring of water round a hull. */
+function wake(g, x, y, r) { g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.ellipse(x, y + 1, r, r * .35, 0, 0, 7); g.fill(); }
