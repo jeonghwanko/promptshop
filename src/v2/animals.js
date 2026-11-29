@@ -88,9 +88,13 @@ export function animalOf(key) {
 }
 export const ANIMAL_KEYS = [...ANIMAL_IDS, ...Object.entries(COATS).flatMap(([id, cs]) => Object.keys(cs).map(c => `${id}:${c}`))];
 /** A new player's animal: an animal, and one of its coats if it has any. */
-export function pickAnimal(rnd) {
-  const id = ANIMAL_IDS[Math.floor(rnd() * ANIMAL_IDS.length)], cs = COATS[id] ? Object.keys(COATS[id]) : null;
-  return cs ? `${id}:${cs[Math.floor(rnd() * cs.length)]}` : id;
+// POPISLE is cats only (2026-11-29 "강아지나 공룡 이런 것은 제외하고, 고양이만 다양하게"): a new player is a cat of some coat,
+// and an older player's other animal is drawn as a cat (the same coat every time).
+export function pickAnimal(rnd) { const cs = Object.keys(COATS.cat); return `cat:${cs[Math.floor(rnd() * cs.length)]}`; }
+export function catKeyOf(key) {
+  if (String(key ?? '').startsWith('cat')) return key;
+  let h = 2166136261; for (const ch of String(key ?? '')) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+  const cs = Object.keys(COATS.cat); return `cat:${cs[(h >>> 0) % cs.length]}`;
 }
 /** Too dark to peek over a roof (it reads as a black blob behind the building). */
 export function isDark(key) {
@@ -121,6 +125,7 @@ const INK = '#1f1a1c', GLINT = '#ffffff', CHEEK = '#ffa8a0';
  * opts.apron: a colour → it wears a shop apron (staff inside); opts.statue: a colour → the whole figure in one stone tone, eyes kept.
  */
 export function animalModel(key, { apron = null, statue = null } = {}) {
+  key = catKeyOf(key);
   const a = animalOf(key) ?? animalOf('cat'), id = a.id, v = grid(), ex = new Set(a.extra), EYE = a.eye ?? INK;
   const body = a.body, belly = a.belly, limb = a.points ?? (ex.has('darklegs') || a.arms === 'dark' ? (id === 'panda' ? '#2a2a30' : dark(body, .45)) : dark(body, .85));
   if (id === 'cat') return catModel(a, { apron, statue });   // the cat has its own round shape (2026-11-29: C 찹쌀떡 + F 목걸이)

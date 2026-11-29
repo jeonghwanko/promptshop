@@ -5,7 +5,8 @@ import { surface, mat, glow, shade, texMat, tex } from './materials.js';
 import { buildRoof } from './roofs.js';
 import { MAX_SHOWN_LEVELS } from './spec.js';
 import { animalModel, animalOf, isDark } from './animals.js';
-import { animalShop, SHOP_LOOK } from './animalshops.js';
+import { SHOP_LOOK } from './animalshops.js';
+import { catShop, breedFor } from './catshops.js';
 import { PLOT } from './isles.js';
 
 const GH = 1.45, FH = 1.25, PL = 0.12;                    // ground floor, upper floor, default plinth height
@@ -281,13 +282,12 @@ export function buildExterior(spec, section) {
   let fz = main.z + md / 2; const fx = main.x, gy = plinthH + GH;
   if (shopKind) {
     enter('mass:' + main.id);
-    const lot = PLOT[spec.scale] ?? 3, S = animalShop(shopKind, spec.owner, { wall: main.wall?.color, accent, signBg: spec.sign?.bg }), U = Math.max(mw, md, lot - .35) / 33, u = U / S.Q;   // the whole lot: the animal must read at map size (U per design unit, u per fine voxel)
-    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(u, u, u), new THREE.MeshLambertMaterial(), S.vox.length), m4 = new THREE.Matrix4(), col = new THREE.Color();
-    S.vox.forEach(([vx, vy, vz, c], i) => { m4.makeTranslation((vx + .5) * u - 16.5 * U, (vy + .5) * u, (vz + .5) * u - 15.5 * U); im.setMatrixAt(i, m4); im.setColorAt(i, col.set(c)); });
-    im.castShadow = true; im.receiveShadow = true; const g = new THREE.Group(); g.add(im); g.position.set(main.x, 0, main.z); cur.add(g);
-    fz = main.z + 15.5 * U;
-    if (spec.sign) root.userData.sign = { x: main.x + (S.sign.x - 16.5) * U + U / 2, y: S.sign.y * U, z: main.z + (S.sign.z - 15.5) * U, face: 'side', icon: spec.sign.icon, fg: spec.sign.fg, bg: spec.sign.bg };
-    main.top = S.size[1] * U;
+    // every shop is a cat (2026-11-29 "고양이만 다양하게"): its breed from the shop itself, so one owner's shops are many cats
+    const lot = PLOT[spec.scale] ?? 3, K = Math.max(mw, md, lot - .25), C = catShop(shopKind, breedFor(spec.name + spec.type + spec.owner), { wall: main.wall?.color, accent, signBg: spec.sign?.bg });
+    C.group.scale.setScalar(K); C.group.position.set(main.x, 0, main.z); cur.add(C.group);
+    fz = main.z + .47 * K;
+    if (spec.sign) root.userData.sign = { x: main.x + C.sign.x * K, y: C.sign.y * K, z: main.z + C.sign.z * K, face: 'side', icon: spec.sign.icon, fg: spec.sign.fg, bg: spec.sign.bg };
+    main.top = C.top * K;
   }
   // how the owner shows on the building (see animalForm): an animal with nothing on its roof for "ears" (a penguin, a duck, a seal) shows its face instead, or the building shows no animal at all
   const ownerLook = (() => { const a = spec.owner && animalOf(spec.owner); if (!a) return null; const ex = new Set(a.extra);

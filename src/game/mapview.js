@@ -36,7 +36,7 @@ function sprite(p) {
     // the roof's top: the first painted row near the building's middle (the picture has room above it, and props stand to the sides)
     const W = canvas.width, x0 = Math.max(0, Math.round(anchor.x - W / 10)), x1 = Math.min(W, Math.round(anchor.x + W / 10)), painted = (y) => { for (let x = x0; x < x1; x++) if (alpha[(y * W + x) * 4 + 3] > 40) return true; return false; };
     let top = 0; while (top < canvas.height - 1 && !painted(top)) top++;
-    const n = { canvas, anchor, k, alpha, top }; sprites.set(p.key, n); return n; } catch { return null; }
+    const n = { canvas, anchor, k, alpha, top, cat: !!(spec.owner && spec.look !== 'plain') }; sprites.set(p.key, n); return n; } catch { return null; }
 }
 // the unbuilt part of a building is promised as a faint dark silhouette of its own shape (no glow)
 const silC = document.createElement('canvas'), silG = silC.getContext('2d');
@@ -62,6 +62,7 @@ function ghostsFor(list) {   // list: [{ key, s, x0, y0, d }]
   ghostSig = sig; ghosts = new Map();
   const opaque = (o) => o.n ??= (() => { let n = 0; for (let i = 3; i < o.s.alpha.length; i += 4) if (o.s.alpha[i] > SOLID) n++; return n; })();
   for (const A of list) {
+    if (A.s.cat) continue;   // a cat shop in front stays whole: cut into a checker it read as broken (2026-11-29); its round shape hides less than a block did
     const behind = [];
     for (const B of list) { if (B === A || B.d >= A.d) continue;
       const aw = A.s.canvas.width, ah = A.s.canvas.height, bw = B.s.canvas.width, bh = B.s.canvas.height;
