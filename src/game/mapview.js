@@ -363,8 +363,9 @@ export function drawMap(dt) {
   u.font = '900 11px "Noto Sans KR", sans-serif'; u.textAlign = 'center';
   { const si = iconCanvas('star');
     for (const p of all) { if (zoomShop || !p.b || !tops[p.key] || !servesOf(p) || isDark(p)) continue; const n = starsInfo(p).stars, [x, y] = tops[p.key];   // (they come with the light)
-      if (!n) continue;   // one star and its count (a row of stars overlapped the next roof's): outlined, no plate over the picture
-      const X = Math.round(x - 8), Y = Math.round(y - 26); u.drawImage(si, X - 4, Y, 12, 12);
+      if (n < 2) continue;   // ★1 is every open shop (2026-11-29 "별표가 어색"): a ★1 over each roof said nothing and littered the sky, so only an earned star shows
+      // one star and its count (a row of stars overlapped the next roof's): outlined, no plate over the picture, sitting on the roof rather than floating over it
+      const X = Math.round(x - 8), Y = Math.round(y - 20); u.drawImage(si, X - 4, Y, 12, 12);
       u.textAlign = 'left'; u.lineWidth = 3; u.strokeStyle = '#1f3a5c'; u.strokeText(String(n), X + 9, Y + 10); u.fillStyle = '#ffd166'; u.fillText(String(n), X + 9, Y + 10); u.textAlign = 'center'; } }
   u.font = '900 12px "Noto Sans KR", sans-serif';
   // cut off for an unpaid bill: a coin with a red mark over the roof
