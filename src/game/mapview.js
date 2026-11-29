@@ -22,7 +22,8 @@ import { placeLog } from './buildlog.js';
 import { placeAsk } from './build.js';
 
 // each building is rendered once into a sprite (with its alpha, for picking by pixel)
-// at half resolution, then doubled: the map's chunky pixels (the ground is painted the same way, see ground.js)
+// at half resolution, then doubled: the map's chunky pixels (the ground is painted the same way, see ground.js). A shop that IS its owner
+// animal (animalshops.js) is drawn at full resolution instead: its face smeared at half (2026-11-29)
 function chunky({ canvas: c, anchor, sign }) {
   const o = document.createElement('canvas'); o.width = c.width * 2; o.height = c.height * 2; const og = o.getContext('2d');
   og.imageSmoothingEnabled = false; og.drawImage(c, 0, 0, o.width, o.height); if (sign) stampSign(o, sign, 2);   // the sign's picture in crisp map pixels
@@ -31,7 +32,7 @@ function chunky({ canvas: c, anchor, sign }) {
 const sprites = new Map();
 function sprite(p) {
   const k = p.key + ':' + p.b.at + ':' + (p.look ?? 0), s = sprites.get(p.key); if (s && s.k === k) return s;
-  try { const spec = normalize(p.b.input); spec.frontTier = p.look ?? 0; const { canvas, anchor } = chunky(renderView(spec, 'ext', { res: .5 })), alpha = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  try { const spec = normalize(p.b.input); spec.frontTier = p.look ?? 0; const { canvas, anchor } = spec.owner && spec.look !== 'plain' ? renderView(spec, 'ext', { res: 1 }) : chunky(renderView(spec, 'ext', { res: .5 })), alpha = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
     // the roof's top: the first painted row near the building's middle (the picture has room above it, and props stand to the sides)
     const W = canvas.width, x0 = Math.max(0, Math.round(anchor.x - W / 10)), x1 = Math.min(W, Math.round(anchor.x + W / 10)), painted = (y) => { for (let x = x0; x < x1; x++) if (alpha[(y * W + x) * 4 + 3] > 40) return true; return false; };
     let top = 0; while (top < canvas.height - 1 && !painted(top)) top++;

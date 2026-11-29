@@ -5,6 +5,8 @@ import { surface, mat, glow, shade, texMat, tex } from './materials.js';
 import { buildRoof } from './roofs.js';
 import { MAX_SHOWN_LEVELS } from './spec.js';
 import { animalModel, animalOf, isDark } from './animals.js';
+import { animalShop, SHOP_LOOK } from './animalshops.js';
+import { PLOT } from './isles.js';
 
 const GH = 1.45, FH = 1.25, PL = 0.12;                    // ground floor, upper floor, default plinth height
 const levelY = (n) => (n <= 0 ? 0 : GH + (n - 1) * FH);
@@ -51,7 +53,10 @@ export function buildExterior(spec, section) {
     placed[m.id] = { ...m, x, z, base, shownBase, shown, compressed: shown < m.levels };
   }
 
+  // a shop that IS its owner animal (animalshops.js): it replaces the masses, the fronts and the old sign; the hero, the props and the owner at the door stay
+  const shopKind = spec.owner && animalOf(spec.owner) && spec.look !== 'plain' ? (SHOP_LOOK[spec.look] ?? 'body') : null;
   for (const m of Object.values(placed)) {
+    if (shopKind) break;
     enter('mass:' + m.id);
     const [w, d] = m.size, y0 = (m.shownBase ? levelY(m.shownBase) : 0) + plinthH, H = levelY(m.shown) - levelY(0) || GH;
     const height = levelY(m.shownBase + m.shown) - levelY(m.shownBase);
@@ -273,14 +278,24 @@ export function buildExterior(spec, section) {
   // signs and props attach to the ground mass; things on the skyline use the highest top
   const main = Object.values(placed).find(m => m.at === 'main') ?? Object.values(placed)[0], [mw, md] = main.size;
   const skyTop = Math.max(...Object.values(placed).map(m => m.top ?? 0));
-  const fz = main.z + md / 2, fx = main.x, gy = plinthH + GH;
+  let fz = main.z + md / 2; const fx = main.x, gy = plinthH + GH;
+  if (shopKind) {
+    enter('mass:' + main.id);
+    const lot = PLOT[spec.scale] ?? 3, S = animalShop(shopKind, spec.owner, { wall: main.wall?.color, accent, signBg: spec.sign?.bg }), U = Math.max(mw, md, lot - .35) / 33, u = U / S.Q;   // the whole lot: the animal must read at map size (U per design unit, u per fine voxel)
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(u, u, u), new THREE.MeshLambertMaterial(), S.vox.length), m4 = new THREE.Matrix4(), col = new THREE.Color();
+    S.vox.forEach(([vx, vy, vz, c], i) => { m4.makeTranslation((vx + .5) * u - 16.5 * U, (vy + .5) * u, (vz + .5) * u - 15.5 * U); im.setMatrixAt(i, m4); im.setColorAt(i, col.set(c)); });
+    im.castShadow = true; im.receiveShadow = true; const g = new THREE.Group(); g.add(im); g.position.set(main.x, 0, main.z); cur.add(g);
+    fz = main.z + 15.5 * U;
+    if (spec.sign) root.userData.sign = { x: main.x + (S.sign.x - 16.5) * U + U / 2, y: S.sign.y * U, z: main.z + (S.sign.z - 15.5) * U, face: 'side', icon: spec.sign.icon, fg: spec.sign.fg, bg: spec.sign.bg };
+    main.top = S.size[1] * U;
+  }
   // how the owner shows on the building (see animalForm): an animal with nothing on its roof for "ears" (a penguin, a duck, a seal) shows its face instead, or the building shows no animal at all
   const ownerLook = (() => { const a = spec.owner && animalOf(spec.owner); if (!a) return null; const ex = new Set(a.extra);
     if (spec.look === 'peek' && isDark(spec.owner)) return 'ears';
     if ((spec.look ?? 'face') === 'ears' && a.ears === 'none' && !['spikes', 'shell', 'tentacles', 'eyestop', 'yuzu'].some(k => ex.has(k))) return 'face';
     return spec.look ?? 'face'; })();
   enter('sign');
-  {
+  if (!shopKind) {
     // the board carries only its colour: the picture is stamped on afterwards in crisp pixels (render.js stampSign), where root.userData.sign says
     const im = mat(spec.sign.bg), edge = mat(shade(spec.sign.bg, .6)), mark = (x, y, z, face) => { root.userData.sign = { x, y, z, face, icon: spec.sign.icon, fg: spec.sign.fg, bg: spec.sign.bg }; };
     // signs are drawn big (×1.85) with a light frame, so the picture reads at the map's chunky pixel size
@@ -301,8 +316,9 @@ export function buildExterior(spec, section) {
 
   // ---------- hero prop ----------
   enter('hero');
-  hero(spec.hero);
-  if (spec.owner) { enter('animal'); animalForm(animalOf(spec.owner)); }
+  // an animal shop keeps the hero that says what it sells (a giant cup on its head), not the stacks and spires that would hide the animal
+  if (!(shopKind && ['steam_vents', 'chimney', 'chimney_stack', 'spire', 'water_tank', 'weathervane', 'siren', 'banners'].includes(spec.hero))) hero(spec.hero);
+  if (spec.owner && !shopKind) { enter('animal'); animalForm(animalOf(spec.owner)); }
   // the building itself takes the owner's shape: ears on the roof, a tail down the side, spikes, a shell, tentacles, a beak over the door
   function animalForm(a) {
     if (!a) return;
@@ -367,7 +383,7 @@ export function buildExterior(spec, section) {
     if (a.tail === 'flat') box(.08, .5, .3, mat(shade(a.body, .8)), sideX + .08, .15, tz);
   }
   function hero(kind) {
-    const top = Math.max(main.top ?? gy + 1.5, (kind === 'spire' || kind === 'lamp' || kind === 'siren' || kind === 'weathervane') ? skyTop : 0), roofY = plinthH + levelY(main.shown) + (main.shownBase ? levelY(main.shownBase) : 0);
+    const top = Math.max(main.top ?? gy + 1.5, (kind === 'spire' || kind === 'lamp' || kind === 'siren' || kind === 'weathervane') ? skyTop : 0), roofY = shopKind ? main.top * .93 : plinthH + levelY(main.shown) + (main.shownBase ? levelY(main.shownBase) : 0);
     const a = mat(accent), white = mat('#f4f1ea');
     switch (kind) {
       case 'owner_statue': if (spec.owner) { // the owner as a big painted figure on a plinth beside the door: whose shop this is, at a glance
