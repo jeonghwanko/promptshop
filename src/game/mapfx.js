@@ -15,12 +15,14 @@ export const dustSite = (spot, o = {}) => { site.done = { x: spot.x, z: spot.z, 
 export function drawSite(g, pr, half, building) {
   if (half === 'front' && site.pending && !building) { const q = site.pending, m = PLOT[q.size], C0 = [pr.P(q.x, q.z), pr.P(q.x + m, q.z), pr.P(q.x + m, q.z + m), pr.P(q.x, q.z + m)], pul = .6 + .4 * Math.sin(site.t * 5);
     g.strokeStyle = `rgba(255,207,63,${pul})`; g.lineWidth = 2; g.beginPath(); C0.forEach(([a, c], i) => i ? g.lineTo(a, c) : g.moveTo(a, c)); g.closePath(); g.stroke();
-    const [mx, my] = pr.P(q.x + m / 2, q.z + m / 2); g.fillStyle = '#5b3a22'; g.fillRect(Math.round(mx) - 1, Math.round(my) - 22, 3, 22); g.fillStyle = '#c08a4a'; g.fillRect(Math.round(mx) - 9, Math.round(my) - 30, 19, 11); g.fillStyle = '#2e241a'; g.fillRect(Math.round(mx) - 9, Math.round(my) - 30, 19, 1); g.fillRect(Math.round(mx) - 9, Math.round(my) - 20, 19, 1); }
+    const [mx, my] = pr.P(q.x + m / 2, q.z + m / 2), rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };   // a round post and a rounded board (diorama look)
+    g.fillStyle = 'rgba(40,110,90,.22)'; g.beginPath(); g.ellipse(mx + 3, my, 6, 2, 0, 0, 7); g.fill();
+    g.fillStyle = '#9a6a40'; rr(mx - 1.4, my - 22, 2.8, 22, 1.4); g.fillStyle = '#a8703e'; rr(mx - 10, my - 31, 20, 12, 3); g.fillStyle = '#d9a066'; rr(mx - 8.8, my - 29.8, 17.6, 9.6, 2.2); g.fillStyle = 'rgba(255,255,255,.3)'; rr(mx - 8, my - 29.2, 16, 1.6, .8); }
   const b = building ?? site.done; if (!b) return; const dt = site.dt, P = (x, z) => pr.P(x, z);
   const n = PLOT[b.size], x0 = b.x, z0 = b.z, C = [P(x0, z0), P(x0 + n, z0), P(x0 + n, z0 + n), P(x0, z0 + n)], H = 26 + n * 10;   // C[0] back, C[2] front
   // the scaffold grows while Claude thinks (time) and with every part it sends: never still, and its height is the progress
   const grow = building ? Math.min(1, .15 + Math.min(.55, (performance.now() - (building.t0 ?? 0)) / 16000 * .55) + (building.parts ?? 0) * .06) : 1, Hg = H * grow;
-  const line = (a, c, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(Math.round(a[0]) + .5, Math.round(a[1]) + .5); g.lineTo(Math.round(c[0]) + .5, Math.round(c[1]) + .5); g.stroke(); };
+  const line = (a, c, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(c[0], c[1]); g.stroke(); };   // smooth, round ends: the map is drawn at screen resolution (diorama look)
   const tape = (a, c) => { const m = 10; for (let i = 0; i < m; i++) line([a[0] + (c[0] - a[0]) * i / m, a[1] + (c[1] - a[1]) * i / m - 4], [a[0] + (c[0] - a[0]) * (i + 1) / m, a[1] + (c[1] - a[1]) * (i + 1) / m - 4], i % 2 ? '#3a2e22' : '#d9a92e', 2); };
   // ---- the parts of a scaffold, drawn the same way while it stands and while it comes down ----
   const hash = (i) => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };
@@ -46,11 +48,11 @@ export function drawSite(g, pr, half, building) {
     if (building) {
       // a tower crane on the back corner, its jib turning a little; each part that lands drops the load on the hook (in, then up)
       const base = C[0], mast = H + 40, top = [base[0], base[1] - mast], sw = Math.sin(site.t * .7) * 14, tip = [top[0] + 34 + sw, top[1] + 6], back = [top[0] - 18 - sw * .4, top[1] - 2];
-      line(base, top, '#2e241a', 4); line(base, top, '#ffcf3f', 2);
+      line(base, top, 'rgba(120,84,20,.55)', 4); line(base, top, '#ffcf3f', 2.4);
       for (let y = 8; y < mast; y += 8) line([base[0] - 1, base[1] - y], [base[0] + 1, base[1] - y + 6], '#b58a10', 1);
-      line(back, tip, '#2e241a', 4); line(back, tip, '#ffcf3f', 2); g.fillStyle = '#5b5f66'; g.fillRect(Math.round(back[0]) - 3, Math.round(back[1]) - 1, 6, 5);
+      line(back, tip, 'rgba(120,84,20,.55)', 4); line(back, tip, '#ffcf3f', 2.4); g.fillStyle = '#8a93a0'; g.beginPath(); g.roundRect(back[0] - 3.5, back[1] - 1.5, 7, 5.5, 1.5); g.fill();
       const hu = site.hookAt ? (performance.now() - site.hookAt) / 1000 : 9, drop = hu < .16 ? 12 * (hu / .16) ** 2 : hu < .46 ? 12 * (1 - (hu - .16) / .3) ** 2 : 0;
-      const hook = [tip[0] - 6, tip[1] + 18 + drop + Math.sin(site.t * 2) * 2]; line([tip[0] - 6, tip[1]], hook, '#2e241a', 1); g.fillStyle = '#c08a4a'; g.fillRect(Math.round(hook[0]) - 4, Math.round(hook[1]), 8, 4);
+      const hook = [tip[0] - 6, tip[1] + 18 + drop + Math.sin(site.t * 2) * 2]; line([tip[0] - 6, tip[1]], hook, 'rgba(72,62,66,.7)', 1); g.fillStyle = '#d9a066'; g.beginPath(); g.roundRect(hook[0] - 4.5, hook[1], 9, 4.5, 1.5); g.fill();
     } else if (fin < 0 || poleH <= 0) return;
     for (const c of [C[0], C[1], C[3]]) if (poleH > 0) line(c, [c[0], c[1] - poleH], 'rgba(58,42,28,.9)', 2);
     LEVELS.forEach((f, li) => { if (building ? grow < f + .04 : false) return; const st = fin < 0 ? { fall: 0, rot: 0, alpha: 1 } : plankState(li); if (!st.alpha) return; BACK.forEach(([a, c], e) => deck(a, c, H * f, li * 10 + e * 3, st.fall, st.rot, st.alpha)); });
@@ -64,10 +66,13 @@ export function drawSite(g, pr, half, building) {
       tape(C[1], C[2]); tape(C[2], C[3]);
       // two workers at the front corners, hammering in turn: each blow knocks off a couple of wood chips
       for (const [k, c] of [[0, C[1]], [1, C[3]]]) {
-        const ph = site.t * 6 + k * Math.PI, up = Math.sin(ph) > 0, x = Math.round(c[0] + (k ? 6 : -9)), y = Math.round(c[1] + 2);
-        g.fillStyle = '#3a6ea5'; g.fillRect(x, y - 6, 3, 4); g.fillStyle = '#f6d2b8'; g.fillRect(x, y - 8, 3, 2); g.fillStyle = '#ffcf3f'; g.fillRect(x - 1, y - 9, 5, 1);   // body, face, hard hat
-        g.fillStyle = '#2e241a'; g.fillRect(x, y - 2, 1, 2); g.fillRect(x + 2, y - 2, 1, 2);
-        const hx = x + (k ? -2 : 4); g.fillStyle = '#5b5f66'; g.fillRect(hx, up ? y - 9 : y - 5, 2, 2);   // the hammer, up or down
+        const ph = site.t * 6 + k * Math.PI, up = Math.sin(ph) > 0, x = c[0] + (k ? 7.5 : -7.5), y = c[1] + 2, dot = (X, Y, r) => { g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill(); };
+        // a little rounded worker as the walkers are (townview drawPerson): shadow, legs, an orange vest, a face, a yellow hard hat
+        g.fillStyle = 'rgba(40,110,90,.22)'; g.beginPath(); g.ellipse(x + 1, y + .4, 3.6, 1.4, 0, 0, 7); g.fill();
+        g.fillStyle = '#4a6a90'; g.beginPath(); g.roundRect(x - 2.2, y - 3.6, 1.8, 3.6, .9); g.roundRect(x + .4, y - 3.6, 1.8, 3.6, .9); g.fill();
+        g.fillStyle = '#e8743a'; g.beginPath(); g.roundRect(x - 2.9, y - 8.6, 5.8, 5.6, 2.2); g.fill(); g.fillStyle = '#ffe27a'; g.fillRect(x - 2.6, y - 6.4, 5.2, .9);
+        g.fillStyle = '#f5cfa4'; dot(x, y - 11, 2.5); g.fillStyle = '#ffcf3f'; g.beginPath(); g.arc(x, y - 11.4, 2.8, Math.PI, 0); g.fill(); g.fillRect(x - 3.4, y - 11.6, 6.8, .9);   // hard hat with a brim
+        const hx = x + (k ? -3.6 : 3.6), hy = up ? y - 12 : y - 7.5; line([x + (k ? -1.5 : 1.5), y - 6.5], [hx, hy], '#8a5c38', 1); g.fillStyle = '#8a93a0'; g.beginPath(); g.roundRect(hx - 1.6, hy - 1.2, 3.2, 2.4, .8); g.fill();   // the hammer, up or down
         const was = site['w' + k]; site['w' + k] = up; if (was && !up) for (let i = 0; i < 2; i++) site.parts.push({ x: hx, y: y - 4, vx: (Math.random() - .5) * 40, vy: -20 - Math.random() * 15, t: 0, chip: true });
       }
     }
@@ -82,9 +87,9 @@ export function drawSite(g, pr, half, building) {
   for (const q of site.parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; if (q.chip) q.vy += 140 * dt; else { q.vx *= .9; q.vy *= .9; } }
   site.parts = site.parts.filter(q => q.t < (q.chip ? .35 : q.big ? .55 : .5));
   for (const q of site.parts) {
-    if (q.chip) { g.fillStyle = q.t < .15 ? '#e0a868' : '#8a5a32'; g.fillRect(Math.round(q.x), Math.round(q.y), 1, 1); continue; }   // wood chips off the hammer
-    const [col, a] = q.t < .15 ? ['232,216,176', 1] : q.t < .35 ? ['184,154,106', .8] : ['138,110,72', .5];   // stepped, like hand-drawn frames (no smooth smear)
-    const s = q.s ?? 2; g.fillStyle = `rgba(${col},${q.big ? a : a * .6})`; g.fillRect(Math.round(q.x), Math.round(q.y), s, s);
+    if (q.chip) { g.fillStyle = q.t < .15 ? '#e0a868' : '#b07a48'; g.beginPath(); g.arc(q.x, q.y, .8, 0, 7); g.fill(); continue; }   // wood chips off the hammer
+    const u = q.t / (q.big ? .55 : .5), sz = (q.s ?? 2) * (1 + u * 1.4);   // a soft puff that grows and fades (diorama look)
+    g.fillStyle = `rgba(246,236,214,${(1 - u) * (q.big ? .85 : .5)})`; g.beginPath(); g.arc(q.x, q.y, sz, 0, 7); g.fill();
   }
 }
 
