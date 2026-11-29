@@ -5,8 +5,7 @@ import { surface, mat, glow, shade, texMat, tex } from './materials.js';
 import { buildRoof } from './roofs.js';
 import { MAX_SHOWN_LEVELS } from './spec.js';
 import { animalModel, animalOf, isDark } from './animals.js';
-import { SHOP_LOOK } from './animalshops.js';
-import { catShop, breedFor } from './catshops.js';
+import { catBuilding } from './catvox.js';
 import { PLOT } from './isles.js';
 
 const GH = 1.45, FH = 1.25, PL = 0.12;                    // ground floor, upper floor, default plinth height
@@ -54,8 +53,8 @@ export function buildExterior(spec, section) {
     placed[m.id] = { ...m, x, z, base, shownBase, shown, compressed: shown < m.levels };
   }
 
-  // a shop that IS its owner animal (animalshops.js): it replaces the masses, the fronts and the old sign; the hero, the props and the owner at the door stay
-  const shopKind = spec.owner && animalOf(spec.owner) && spec.look !== 'plain' ? (SHOP_LOOK[spec.look] ?? 'body') : null;
+  // a shop run by a cat (every owner is one) is a cat building (catvox.js): it replaces the masses, the fronts, the sign, the hero, the props and the owner at the door
+  const shopKind = !!(spec.owner && spec.look !== 'plain');
   for (const m of Object.values(placed)) {
     if (shopKind) break;
     enter('mass:' + m.id);
@@ -282,12 +281,15 @@ export function buildExterior(spec, section) {
   let fz = main.z + md / 2; const fx = main.x, gy = plinthH + GH;
   if (shopKind) {
     enter('mass:' + main.id);
-    // every shop is a cat (2026-11-29 "고양이만 다양하게"): its breed from the shop itself, so one owner's shops are many cats
-    const lot = PLOT[spec.scale] ?? 3, K = Math.max(mw, md, lot - .25), C = catShop(shopKind, breedFor(spec.name + spec.type + spec.owner), { wall: main.wall?.color, accent, signBg: spec.sign?.bg });
-    C.group.scale.setScalar(K); C.group.position.set(main.x, 0, main.z); cur.add(C.group);
-    fz = main.z + .47 * K;
-    if (spec.sign) root.userData.sign = { x: main.x + C.sign.x * K, y: C.sign.y * K, z: main.z + C.sign.z * K, face: 'side', icon: spec.sign.icon, fg: spec.sign.fg, bg: spec.sign.bg };
-    main.top = C.top * K;
+    // every shop is a cat building (catvox.js): a breed building up to five floors, a cat tower above that, as tall as its real floor count
+    const lot = PLOT[spec.scale] ?? 3, B = catBuilding(spec), [lo, hi] = B.bounds, cxv = (lo[0] + hi[0] + 1) / 2, czv = (lo[2] + hi[2] + 1) / 2;
+    const u = (lot - .1) / Math.max(hi[0] - lo[0] + 1, hi[2] - lo[2] + 1);
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(u, u, u), new THREE.MeshLambertMaterial(), B.vox.length), m4 = new THREE.Matrix4(), col = new THREE.Color();
+    B.vox.forEach(([vx, vy, vz, c], i) => { m4.makeTranslation((vx + .5 - cxv) * u, (vy - lo[1] + .5) * u, (vz + .5 - czv) * u); im.setMatrixAt(i, m4); im.setColorAt(i, col.set(c)); });
+    im.castShadow = true; im.receiveShadow = true; const g = new THREE.Group(); g.add(im); g.position.set(main.x, 0, main.z); cur.add(g);
+    fz = main.z + (hi[2] + 1 - czv) * u;
+    if (spec.sign && B.sign) root.userData.sign = { x: main.x + (B.sign.x - cxv) * u, y: (B.sign.y - lo[1]) * u, z: main.z + (B.sign.z - czv) * u, face: 'side', icon: spec.sign.icon, fg: spec.sign.fg, bg: spec.sign.bg };
+    main.top = (hi[1] - lo[1] + 1) * u;
   }
   // how the owner shows on the building (see animalForm): an animal with nothing on its roof for "ears" (a penguin, a duck, a seal) shows its face instead, or the building shows no animal at all
   const ownerLook = (() => { const a = spec.owner && animalOf(spec.owner); if (!a) return null; const ex = new Set(a.extra);
@@ -317,7 +319,7 @@ export function buildExterior(spec, section) {
   // ---------- hero prop ----------
   enter('hero');
   // an animal shop keeps the hero that says what it sells (a giant cup on its head), not the stacks and spires that would hide the animal
-  if (!(shopKind && ['steam_vents', 'chimney', 'chimney_stack', 'spire', 'water_tank', 'weathervane', 'siren', 'banners'].includes(spec.hero))) hero(spec.hero);
+  if (!shopKind) hero(spec.hero);   // a cat building brings its own sign, lanterns, plants and cats
   if (spec.owner && !shopKind) { enter('animal'); animalForm(animalOf(spec.owner)); }
   // the building itself takes the owner's shape: ears on the roof, a tail down the side, spikes, a shell, tentacles, a beak over the door
   function animalForm(a) {
@@ -480,7 +482,7 @@ export function buildExterior(spec, section) {
         for (const t of [-1, 1]) cyl(.08, .08, .3, mat('#3d9ee0'), x + t * .32, .08, dz, 8); } } }
 
   // ---------- small props along the front ----------
-  spec.props.forEach((p, i) => {
+  if (!shopKind) spec.props.forEach((p, i) => {
     enter('prop:' + i);
     const x = fx + p.x * (mw / 2 + .4), z = fz + (main.ground === 'portico' || main.ground === 'porch' || main.ground === 'marquee' ? 1.1 : .55);
     switch (p.type) {
@@ -503,7 +505,7 @@ export function buildExterior(spec, section) {
     }
   });
   // the owner always stands by the door to greet the street (unless a line already put it out front)
-  if (spec.owner && !spec.props.some(p => p.type === 'owner')) { enter('owner'); figure(animalModel(spec.owner, { apron: accent }), .64, fx + mw * .16, plinthH > .2 ? plinthH : 0, fz + .38); }
-  root.userData.shownLevels = Object.values(placed).reduce((a, m) => Math.max(a, m.shownBase + m.shown), 0);
+  if (spec.owner && !shopKind && !spec.props.some(p => p.type === 'owner')) { enter('owner'); figure(animalModel(spec.owner, { apron: accent }), .64, fx + mw * .16, plinthH > .2 ? plinthH : 0, fz + .38); }
+  root.userData.shownLevels = shopKind ? Math.max(1, Math.min(40, spec.levels ?? 1)) : Object.values(placed).reduce((a, m) => Math.max(a, m.shownBase + m.shown), 0);
   return root;
 }
