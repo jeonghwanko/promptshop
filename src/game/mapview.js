@@ -256,7 +256,7 @@ function drawChoice() {
 }
 // Words and marks over the map (names, stars, coin pops, bridge tags) on a layer at the screen's own resolution, in map
 // coordinates: the map canvas is pixel art scaled up with the zoom, and text drawn into it blurs and breaks when zoomed in.
-const starSeen = new Map();   // plot key → the star count last drawn and when it rose (for the pop-in)
+const starSeen = new Map();   // plot key → the star count last seen and when it reached ★5 (for the pop-in)
 const lab = document.createElement('canvas'), u = lab.getContext('2d'); lab.className = 'maplabels'; map.after(lab);
 function labelLayer() {
   const d = window.devicePixelRatio || 1, W = Math.round(innerWidth * d), H = Math.round(innerHeight * d);
@@ -360,18 +360,17 @@ export function drawMap(dt) {
     if (L && age > 3.4) S.landing = null;
     else if (tp && !zoomShop && age >= 0) { const a = Math.min(1, age * 4, (3.4 - age) * 2.5), y = tp[1] - 18 - Math.min(1, age * 3) * 10, t = `“${L.line}”`;
       u.globalAlpha = a; u.font = '400 18px "Jua", "Noto Sans KR", sans-serif'; u.textAlign = 'center'; u.lineWidth = 5; u.strokeStyle = '#2e241a'; u.strokeText(t, tp[0], y); u.fillStyle = '#ffd166'; u.fillText(t, tp[0], y); u.globalAlpha = 1; } }
-  // the stars of every shop, small and gold, over its roof
+  // stars on the map: only a ★5 shop wears one (2026-11-29 "맵에서는 별5인 것만"); ★1–4 live in the shop window. Reaching ★5 pops it in once.
   u.font = '900 11px "Noto Sans KR", sans-serif'; u.textAlign = 'center';
-  { const si = iconCanvas('star');
-    for (const p of all) { if (zoomShop || !p.b || !tops[p.key] || !servesOf(p) || isDark(p)) continue; const n = starsInfo(p).stars, [x, y] = tops[p.key];   // (they come with the light)
-      if (n < 2) continue;   // ★1 is every open shop (2026-11-29 "별표가 어색"): a ★1 over each roof said nothing and littered the sky, so only an earned star shows
-      // one star and its count (a row of stars overlapped the next roof's): outlined, no plate over the picture, sitting on the roof rather than floating over it
+  { const si = iconCanvas('star'), now = performance.now();
+    for (const p of all) { if (!p.b || !servesOf(p)) continue; const n = starsInfo(p).stars, was = starSeen.get(p.key);
+      if (!was) starSeen.set(p.key, { n, t: 0 }); else { if (n === 5 && was.n < 5) was.t = now; was.n = n; }   // first sight (the page just opened): no pop
+      if (n < 5 || zoomShop || !tops[p.key] || isDark(p)) continue; const [x, y] = tops[p.key];
+      const a = was?.t ? (now - was.t) / 360 : 1, k = a < 1 ? 1 + .7 * Math.sin(a * Math.PI) * (1 - a) : 1;
       const out = p.owner === me && (myDoc.plots[p.key]?.stock ?? START_STOCK) === 0;   // sold out: the red mark sits on the roof, the star goes over it
-      const was = starSeen.get(p.key); if (was && n > was.n) was.t = performance.now(); if (!was) starSeen.set(p.key, { n, t: 0 }); else was.n = n;
-      const a = was?.t ? (performance.now() - was.t) / 360 : 1, k = a < 1 ? 1 + .7 * Math.sin(a * Math.PI) * (1 - a) : 1;   // a star just earned pops in once
       const X = Math.round(x - 8), Y = Math.round(y - (out ? 30 : 20));
       u.save(); if (k !== 1) { u.translate(X + 2, Y + 6); u.scale(k, k); u.translate(-X - 2, -Y - 6); } u.drawImage(si, X - 4, Y, 12, 12);
-      u.textAlign = 'left'; u.lineWidth = 3; u.strokeStyle = '#1f3a5c'; u.strokeText(String(n), X + 9, Y + 10); u.fillStyle = '#ffd166'; u.fillText(String(n), X + 9, Y + 10); u.restore(); u.textAlign = 'center'; } }
+      u.textAlign = 'left'; u.lineWidth = 3; u.strokeStyle = '#1f3a5c'; u.strokeText('5', X + 9, Y + 10); u.fillStyle = '#ffd166'; u.fillText('5', X + 9, Y + 10); u.restore(); u.textAlign = 'center'; } }
   u.font = '900 12px "Noto Sans KR", sans-serif';
   // cut off for an unpaid bill: a coin with a red mark over the roof
   { const ci = iconCanvas('coin'); for (const p of all) if (p.b && tops[p.key] && isOff(p) && !zoomShop) { const [x, y] = tops[p.key]; u.drawImage(ci, Math.round(x - 8), Math.round(y - 30), 16, 16); u.fillStyle = '#c0392b'; u.beginPath(); u.arc(x + 9, y - 28, 5, 0, 7); u.fill(); u.fillStyle = '#fff'; u.font = '900 9px "Noto Sans KR", sans-serif'; u.textAlign = 'center'; u.fillText('!', x + 9, y - 25); } }
