@@ -164,10 +164,17 @@ function drawPoles(all) {
     const keep = ps.filter((t, i) => i === 0 || i === ps.length - 1 || i % 2 === 0); let prev = null;
     for (const t of keep.slice(1)) { const k = t.join(); poles.set(k, t); if (prev) spans.set(prev.join() + '|' + k, [prev, t]); prev = t; }
     if (keep.length > 1) spans.set('plant' + p.slot + '|' + keep[1].join(), [null, keep[1], p.slot]); }
-  g.save(); g.lineWidth = 1; g.strokeStyle = 'rgba(46,36,26,.75)';
+  g.save(); g.lineWidth = 1.1; g.lineCap = 'round'; g.strokeStyle = 'rgba(72,62,66,.6)';
   for (const [a, b, slot] of spans.values()) { const [x0, y0] = a ? poleAt(a) : plantTop(slot), [x1, y1] = poleAt(b), y0t = a ? y0 - 14 : y0, sag = 4;
     g.beginPath(); g.moveTo(x0, y0t); g.quadraticCurveTo((x0 + x1) / 2, Math.max(y0t, y1 - 14) + sag, x1, y1 - 14); g.stroke(); }
-  for (const t of poles.values()) { const [x, y] = poleAt(t); g.fillStyle = '#6b4a2a'; g.fillRect(x, y - 15, 2, 15); g.fillStyle = '#4a3220'; g.fillRect(x - 3, y - 15, 8, 2); }
+  // a round wooden pole as in the diorama: a soft shadow, the post lit on the sun's side, a cross-arm with two pale insulators
+  for (const t of poles.values()) { const [x0, y] = poleAt(t), x = x0 + 1;
+    g.fillStyle = 'rgba(40,110,90,.2)'; g.beginPath(); g.ellipse(x + 3, y + .4, 4, 1.3, 0, 0, 7); g.fill();
+    g.fillStyle = '#a8703e'; g.beginPath(); g.roundRect(x - 1.3, y - 16, 2.6, 16.4, 1.3); g.fill();
+    g.fillStyle = '#d9a066'; g.beginPath(); g.roundRect(x - 1.3, y - 16, 1.2, 16.4, .6); g.fill();
+    g.fillStyle = '#8a5c38'; g.beginPath(); g.roundRect(x - 4.6, y - 15.2, 9.2, 1.7, .85); g.fill();
+    g.fillStyle = '#eef8ff'; for (const k of [-3.6, 3.6]) { g.beginPath(); g.arc(x + k, y - 15.8, .95, 0, 7); g.fill(); }
+    g.fillStyle = '#c98a4e'; g.beginPath(); g.arc(x, y - 16, 1.3, 0, 7); g.fill(); }
   g.restore();
 }
 /** The water pipe of a building (or of all of them) at road level. */
