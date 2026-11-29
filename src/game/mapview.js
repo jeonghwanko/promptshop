@@ -5,6 +5,7 @@ import { SLOTS, centerOf, PLOT, dockOf, neighbours, bridgeTiles, placePlot } fro
 import { BRIDGE } from './rules.js';
 import { renderView, stampSign } from '../v2/render.js';
 import { normalize } from '../v2/spec.js';
+import { isCatBuilding } from '../v2/catvox.js';
 import { drawWaves } from '../v2/ground.js';
 import { drawVault } from './vault.js';
 import { drawGuest } from './special.js';
@@ -37,11 +38,11 @@ function chunky({ canvas: c, anchor, sign }) {
 const sprites = new Map();
 function sprite(p) {
   const k = p.key + ':' + p.b.at + ':' + (p.look ?? 0), s = sprites.get(p.key); if (s && s.k === k) return s;
-  try { const spec = normalize(p.b.input); spec.frontTier = p.look ?? 0; const { canvas, anchor } = spec.owner && spec.look !== 'plain' ? smooth(renderView(spec, 'ext', { res: 2 })) : chunky(renderView(spec, 'ext', { res: .5 })), alpha = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  try { const spec = normalize(p.b.input); spec.frontTier = p.look ?? 0; const { canvas, anchor } = isCatBuilding(spec) ? smooth(renderView(spec, 'ext', { res: 2 })) : chunky(renderView(spec, 'ext', { res: .5 })), alpha = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
     // the roof's top: the first painted row near the building's middle (the picture has room above it, and props stand to the sides)
     const W = canvas.width, x0 = Math.max(0, Math.round(anchor.x - W / 10)), x1 = Math.min(W, Math.round(anchor.x + W / 10)), painted = (y) => { for (let x = x0; x < x1; x++) if (alpha[(y * W + x) * 4 + 3] > 40) return true; return false; };
     let top = 0; while (top < canvas.height - 1 && !painted(top)) top++;
-    const n = { canvas, anchor, k, alpha, top, cat: !!(spec.owner && spec.look !== 'plain') }; sprites.set(p.key, n); return n; } catch { return null; }
+    const n = { canvas, anchor, k, alpha, top, cat: isCatBuilding(spec) }; sprites.set(p.key, n); return n; } catch { return null; }
 }
 // the unbuilt part of a building is promised as a faint dark silhouette of its own shape (no glow)
 const silC = document.createElement('canvas'), silG = silC.getContext('2d');
@@ -57,7 +58,7 @@ function filled(src, x0, y0, edge, w, h) {
 }
 // A building in front that covers much of one behind it turns see-through where that one stands (every other chunky pixel), so every shop stays in
 // sight: only the covered part, only while it covers. Worked out when the layout changes, not every frame.
-const GHOST_MIN = .2, GHOST_A = 1;   // the see-through part is a pixel checker (a blend read as a render fault)
+const GHOST_MIN = Infinity, GHOST_A = 1;   // off (2026-11-29): the see-through checker read as a broken building, in front of a cat building or not; a building behind may be partly hidden
 let ghostSig = '', ghosts = new Map();
 const SOLID = 200;   // the body only: a sprite's cast shadow is see-through (about 90) and must not count
 function bodyOf(sp) { if (sp.body) return sp.body; const c = document.createElement('canvas'); c.width = sp.canvas.width; c.height = sp.canvas.height; const cg = c.getContext('2d'), im = cg.createImageData(c.width, c.height);

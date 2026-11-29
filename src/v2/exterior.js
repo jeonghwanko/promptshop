@@ -5,7 +5,7 @@ import { surface, mat, glow, shade, texMat, tex } from './materials.js';
 import { buildRoof } from './roofs.js';
 import { MAX_SHOWN_LEVELS } from './spec.js';
 import { animalModel, animalOf, isDark } from './animals.js';
-import { catBuilding } from './catvox.js';
+import { catBuilding, isCatBuilding } from './catvox.js';
 import { PLOT } from './isles.js';
 
 const GH = 1.45, FH = 1.25, PL = 0.12;                    // ground floor, upper floor, default plinth height
@@ -54,7 +54,7 @@ export function buildExterior(spec, section) {
   }
 
   // a shop run by a cat (every owner is one) is a cat building (catvox.js): it replaces the masses, the fronts, the sign, the hero, the props and the owner at the door
-  const shopKind = !!(spec.owner && spec.look !== 'plain');
+  const shopKind = isCatBuilding(spec);
   for (const m of Object.values(placed)) {
     if (shopKind) break;
     enter('mass:' + m.id);

@@ -336,6 +336,11 @@ const SHORT_ALL = [bobtail2, tuxedo2, munchkin2, norwegian, abyssinian, british,
 const TALL = { pc_bang: climber2, sangga: climber2, hospital: climber2, apartment: climber2, hotel: decocat2, museum: decocat2, cinema: decocat2, theater: decocat2, concert_hall: decocat2, clock_tower: decocat2 };
 const hashStr = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
 export const TALL_FROM = 6, MAX_FLOORS = 40;
+// public and civic places and homes stay ordinary buildings (a player's line can also ask for "plain")
+const CIVIC = new Set(['town_hall', 'police', 'fire_station', 'post_office', 'library', 'kindergarten', 'school', 'university', 'clinic', 'hospital', 'train_station', 'bus_terminal', 'gas_station',
+  'parking_garage', 'factory', 'warehouse', 'barn', 'house', 'hanok_house', 'apartment', 'villa', 'church', 'temple', 'mosque', 'stadium', 'lighthouse', 'windmill', 'castle']);
+/** Is this shop drawn as a cat building? Every player's shop that is not "plain", and every seeded (owner-less) shop that is not a civic place (2026-11-29). */
+export const isCatBuilding = (spec) => spec.look !== 'plain' && (!!spec.owner || !CIVIC.has(spec.type));
 /** spec (normalized) → { vox, sign (voxel point of the side board, or null), bounds: [[x0, y0, z0], [x1, y1, z1]] }. */
 export function catBuilding(spec) {
   const levels = Math.max(1, Math.min(MAX_FLOORS, spec.levels ?? 1)), seed = hashStr((spec.name ?? '') + spec.type + (spec.owner ?? ''));
